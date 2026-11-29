@@ -2,23 +2,14 @@ import { useState } from "react";
 import "./App.css";
 import VerifyForm from "./components/VerifyForm";
 import Results from "./components/Results";
-
-
+import { googleLoginAvailable, googleSignIn } from "./firebase";
 
 const BACKEND_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV
-  ? "http://localhost:8000"
-  : "https://aadhar-verify-backend.onrender.com")
-
+  ? "http://127.0.0.1:8000"
+  : "https://aadhar-verify-backend.onrender.com");
 
 const API_VERIFY_URL = `${BACKEND_URL}/api/verify`;
 const API_EMAIL_CHECK_URL = `${BACKEND_URL}/emails/check`;
-
-// ============================================================================
-// TESTING TOGGLE:
-// Set SKIP_EMAIL_CHECK to true to skip the email check screen and directly enter Name & DOB.
-// Set SKIP_EMAIL_CHECK to false when ready to restore the original email check flow.
-// ============================================================================
-const SKIP_EMAIL_CHECK = true;
 
 function App() {
   const [result, setResult] = useState(null);
@@ -27,6 +18,7 @@ function App() {
   const [passwordRequired, setPasswordRequired] = useState(false);
   const [email, setEmail] = useState("");
   const [emailCallResult, setEmailCallResult] = useState(null);
+  const [isCheckingEligibility, setIsCheckingEligibility] = useState(false);
 
   const handleVerify = async ({ name, dob, file, password }) => {
     setLoading(true);
@@ -72,29 +64,67 @@ function App() {
 
   const [isEmailSubmitted, setIsEmailSubmitted] = useState(false);
 
-  const handleEmailSubmit = async (e) => {
-    if (e) e.preventDefault();
-    if (!email.trim()) return;
-    setIsEmailSubmitted(true);
+  const checkEligibility = async (userEmail, idToken = null) => {
+    const cleanEmail = (userEmail || "").trim();
+    if (!cleanEmail) return;
+
+    setIsCheckingEligibility(true);
     setError(null);
+
     try {
       const res = await fetch(API_EMAIL_CHECK_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({
+          email: cleanEmail,
+          ...(idToken ? { id_token: idToken } : {}),
+        }),
       });
 
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.detail || `Server returned ${res.status}`);
-      } else {
-        const data = await res.json();
-        setEmailCallResult(data);
       }
+
+      const data = await res.json();
+      const eligible = Boolean(data?.eligible ?? data?.exists);
+      setEmail(cleanEmail);
+      setEmailCallResult({ exists: eligible, email: cleanEmail });
     } catch (err) {
-      setError(err.message || "Failed to check email availability");
+      if (err.message === "Failed to fetch") {
+        setError(`Failed to connect to backend at ${BACKEND_URL}. Please verify the backend server is running and accessible.`);
+      } else {
+        setError(err.message || "Failed to check email eligibility.");
+      }
+    } finally {
+      setIsCheckingEligibility(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setIsEmailSubmitted(true);
+    setError(null);
+    try {
+      const { idToken, email: googleEmail } = await googleSignIn();
+      if (!googleEmail) {
+        throw new Error("Could not read your email from Google. Please try again.");
+      }
+      await checkEligibility(googleEmail, idToken);
+    } catch (err) {
+      setError(err.message || "Google sign-in failed. Please try again.");
+    } finally {
+      setIsEmailSubmitted(false);
+    }
+  };
+
+  const handleEmailSubmit = async (e) => {
+    if (e) e.preventDefault();
+    if (!email.trim()) return;
+    setIsEmailSubmitted(true);
+    try {
+      await checkEligibility(email.trim());
     } finally {
       setIsEmailSubmitted(false);
     }
@@ -102,23 +132,39 @@ function App() {
 
   const handleResetEmail = () => {
     setEmailCallResult(null);
+    setEmail("");
     setResult(null);
     setError(null);
   };
 
+  const isEligible = Boolean(emailCallResult?.exists);
+  const isNotEligible = Boolean(emailCallResult && !emailCallResult.exists);
+
   return (
-    <div className={`app-container ${SKIP_EMAIL_CHECK || emailCallResult?.exists ? "bg-verified" : "bg-concert-theme"}`}>
+    <div className={`app-container ${isEligible ? "bg-verified" : "bg-concert-theme"}`}>
       <header className="concert-top-bar">
         <div className="top-brand">CONCERT VERIFICATION 2026</div>
       </header>
 
       <div className="app">
-        {/*
-          EMAIL CHECK SCREEN:
-          Skipped for testing when SKIP_EMAIL_CHECK = true.
-          Toggle SKIP_EMAIL_CHECK to false at the top of this file to restore the full email verification step.
-        */}
-        {!SKIP_EMAIL_CHECK && !emailCallResult?.exists ? (
+        {isNotEligible ? (
+          <div className="portal-screen-container">
+            <div className="sorry-card">
+              <h2 className="sorry-title">Sorry, You Are Not Eligible</h2>
+              <p className="sorry-message">
+                We could not find an eligible registration for <strong>{email}</strong>.
+                You are not eligible to proceed to the Aadhaar verification portal.
+              </p>
+              <button
+                type="button"
+                className="sorry-retry-btn"
+                onClick={handleResetEmail}
+              >
+                Try Another Account
+              </button>
+            </div>
+          </div>
+        ) : !isEligible ? (
           <div className="portal-screen-container">
             <div className="portal-hero">
               <div className="portal-pill-badge">CONCERT ENTRY</div>
@@ -127,42 +173,77 @@ function App() {
                 <span className="title-line">VERIFICATION</span>
               </h1>
               <p className="portal-hero-subtitle">
-                Enter your registered email address to check ticket availability and verify your identity.
+                {googleLoginAvailable
+                  ? "Sign in with your Google account to check your eligibility and verify your identity."
+                  : "Enter your registered email address to check your eligibility and verify your identity."}
               </p>
 
-              <form onSubmit={handleEmailSubmit} className="portal-form">
-                <div className="portal-input-box">
-                  <input
-                    type="email"
-                    className="portal-input"
-                    placeholder="Enter your registered email"
-                    value={email}
-                    disabled={isEmailSubmitted}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoFocus
-                    required
-                  />
+              <p className="portal-ccp-notice">
+                <strong>Notice:</strong> Please log in with the same Google account whose email is registered with your CCP account.
+              </p>
+
+              {googleLoginAvailable ? (
+                <div className="google-login-card">
+                  <h2 className="google-card-title">Sign in to Continue</h2>
+                  <p className="google-card-subtitle">
+                    Use the Google account linked to your registration.
+                  </p>
                   <button
-                    type="submit"
-                    className="portal-red-action-btn"
-                    disabled={isEmailSubmitted || !email.trim()}
+                    type="button"
+                    className="google-signin-btn"
+                    onClick={handleGoogleLogin}
+                    disabled={isEmailSubmitted || isCheckingEligibility}
                   >
-                    {isEmailSubmitted ? "Checking..." : "Register / Verify"}
+                    <svg className="google-g-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                      />
+                    </svg>
+                    <span>
+                      {isEmailSubmitted || isCheckingEligibility
+                        ? "Checking eligibility..."
+                        : "Continue with Google"}
+                    </span>
                   </button>
                 </div>
-              </form>
+              ) : (
+                <form onSubmit={handleEmailSubmit} className="portal-form">
+                  <div className="portal-input-box">
+                    <input
+                      type="email"
+                      className="portal-input"
+                      placeholder="Enter your registered email"
+                      value={email}
+                      disabled={isEmailSubmitted || isCheckingEligibility}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoFocus
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className="portal-red-action-btn"
+                      disabled={isEmailSubmitted || isCheckingEligibility || !email.trim()}
+                    >
+                      {isEmailSubmitted || isCheckingEligibility ? "Checking..." : "Submit"}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {error && <div className="portal-error-msg">{error}</div>}
-
-              {emailCallResult && !emailCallResult.exists && (
-                <div className="not-eligible-card">
-                  <div className="not-eligible-icon">⚠️</div>
-                  <div className="not-eligible-text">
-                    <strong>Not Eligible for Entry</strong>
-                    <p>No confirmed ticket found for <em>{email}</em>. You are not eligible to attend the concert.</p>
-                  </div>
-                </div>
-              )}
             </div>
 
             <div className="portal-stage-footer">
@@ -171,7 +252,6 @@ function App() {
                 alt="Concert Stage"
                 className="portal-stage-img"
                 onError={(e) => {
-                  // Fallback to concert-bg.jpg if png fails
                   e.target.src = "/concert-bg.jpg";
                 }}
               />
@@ -179,18 +259,15 @@ function App() {
           </div>
         ) : (
           <div className="verification-screen">
-            {/* Ticket verified bar - only displayed when email check is enabled */}
-            {!SKIP_EMAIL_CHECK && (
-              <div className="verified-email-bar">
-                <div className="verified-email-info">
-                  <span className="verified-badge-icon">✓</span>
-                  <span>Ticket verified for: <strong>{email}</strong></span>
-                </div>
-                <button type="button" className="change-email-btn" onClick={handleResetEmail}>
-                  Change
-                </button>
+            <div className="verified-email-bar">
+              <div className="verified-email-info">
+                <span className="verified-badge-icon">✓</span>
+                <span>Signed in as: <strong>{email}</strong></span>
               </div>
-            )}
+              <button type="button" className="change-email-btn" onClick={handleResetEmail}>
+                Change
+              </button>
+            </div>
 
             <h1>Aadhaar Verification</h1>
             <p className="app-subtitle">
@@ -220,7 +297,7 @@ function App() {
               onSubmit={handleVerify}
               loading={loading}
               email={email}
-              isTesting={SKIP_EMAIL_CHECK}
+              isTesting={true}
               passwordRequired={passwordRequired}
               onResetPasswordPrompt={() => setPasswordRequired(false)}
             />

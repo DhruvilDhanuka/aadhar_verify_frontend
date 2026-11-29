@@ -927,3 +927,123 @@
     padding: 24px 20px;
   }
 }
+
+/* ── Google Sign-In Card & Not Eligible Page ────── */
+.google-login-card {
+  width: 100%;
+  max-width: 420px;
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 16px;
+  padding: 28px 24px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+  text-align: center;
+}
+
+.google-card-title {
+  margin: 0 0 6px;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.google-card-subtitle {
+  margin: 0 0 20px;
+  font-size: 0.9rem;
+  color: #4b5563;
+}
+
+.google-signin-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  font-size: 0.98rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.google-signin-btn:hover:not(:disabled) {
+  background: #f9fafb;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+}
+
+.google-signin-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.google-g-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.sorry-card {
+  width: 100%;
+  max-width: 460px;
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 16px;
+  padding: 36px 28px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+  text-align: center;
+  position: relative;
+  z-index: 2;
+}
+
+.sorry-icon {
+  font-size: 2.75rem;
+  margin-bottom: 12px;
+}
+
+.sorry-title {
+  margin: 0 0 10px;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #991b1b;
+}
+
+.sorry-message {
+  margin: 0 0 24px;
+  font-size: 0.96rem;
+  line-height: 1.55;
+  color: #374151;
+}
+
+.sorry-retry-btn {
+  padding: 10px 20px;
+  background: #1d4ed8;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sorry-retry-btn:hover {
+  background: #1e40af;
+}
+
+.portal-ccp-notice {
+  max-width: 460px;
+  width: 100%;
+  margin: 0 auto 18px;
+  padding: 10px 16px;
+  background: rgba(254, 243, 199, 0.95);
+  border: 1px solid #f59e0b;
+  border-radius: 10px;
+  color: #78350f;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+}
