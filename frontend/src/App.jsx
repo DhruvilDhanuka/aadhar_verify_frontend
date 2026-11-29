@@ -10,6 +10,7 @@ const BACKEND_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV
 
 const API_VERIFY_URL = `${BACKEND_URL}/api/verify`;
 const API_EMAIL_CHECK_URL = `${BACKEND_URL}/emails/check`;
+const API_SAVE_VERIFIED_URL = import.meta.env.VITE_SAVE_VERIFIED_URL || `${BACKEND_URL}/api/verified-user`;
 
 function App() {
   const [result, setResult] = useState(null);
@@ -19,6 +20,27 @@ function App() {
   const [email, setEmail] = useState("");
   const [emailCallResult, setEmailCallResult] = useState(null);
   const [isCheckingEligibility, setIsCheckingEligibility] = useState(false);
+
+  const notifyVerifiedUser = async ({ name, dob }) => {
+    try {
+      const res = await fetch(API_SAVE_VERIFIED_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name, dob, email }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(
+          errData?.detail || `Failed to save verification details (HTTP ${res.status})`
+        );
+      }
+    } catch (err) {
+      throw new Error(err?.message || "Failed to save verification details.", { cause: err });
+    }
+  };
 
   const handleVerify = async ({ name, dob, file, password }) => {
     setLoading(true);
@@ -53,6 +75,13 @@ function App() {
       }
 
       const data = await res.json();
+      if (data?.verdict === "PASS") {
+        await notifyVerifiedUser({
+          name: data.name || name,
+          dob: data.dob || dob,
+        });
+      }
+
       setResult(data);
       setPasswordRequired(false);
     } catch (err) {
